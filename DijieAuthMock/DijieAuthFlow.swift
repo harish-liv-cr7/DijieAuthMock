@@ -249,8 +249,9 @@ struct PhoneEntryScreen: View {
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundColor(AppColors.textPrimary)
                         .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
                         .focused($isFocused)
-                        .tint(AppColors.accentBlue)
+                        .tint(AppColors.emerald)
                         .onChange(of: phoneText) { _, new in
                             phoneText = formatPhone(new)
                         }
@@ -461,17 +462,15 @@ struct VerificationScreen: View {
     let onVerified: () -> Void
     let onBack: () -> Void
     
-    @State private var digits: [String] = ["", "", "", "", "", ""]
+    @State private var otpCode: String = ""
     @State private var isVerifying = false
     @State private var errorMessage: String?
     @State private var shakeTrigger = false
     @State private var otpState: OTPState = .idle
-    @State private var isResettingAfterError = false
     @State private var resendCountdown: Int = 60
     @State private var canResend: Bool = false
     @State private var isSendingCode: Bool = false
-    @State private var tileAnimationID: UUID = UUID()
-    @FocusState private var focusedIndex: Int?
+    @FocusState private var isOTPFocused: Bool
     
     let correctCode = "123456"
     let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -480,6 +479,15 @@ struct VerificationScreen: View {
         case idle
         case verifying
         case error
+    }
+    
+    var digits: [String] {
+        let chars = Array(otpCode.prefix(6))
+        var result = Array(repeating: "", count: 6)
+        for (i, char) in chars.enumerated() {
+            result[i] = String(char)
+        }
+        return result
     }
     
     var body: some View {
@@ -519,27 +527,41 @@ struct VerificationScreen: View {
             .padding(.horizontal, 40)
             .padding(.bottom, 48)
             
-            // Six digit tiles - unified animation driver
-            HStack(spacing: 12) {
-                ForEach(0..<6, id: \.self) { index in
-                    DigitTile(
-                        digit: $digits[index],
-                        isFocused: focusedIndex == index,
-                        hasError: otpState == .error,
-                        isVerifying: isVerifying,
-                        animationID: tileAnimationID
-                    )
-                    .focused($focusedIndex, equals: index)
-                    .onChange(of: digits[index]) { old, new in
-                        handleDigitChange(at: index, old: old, new: new)
+            // OTP input with visual tiles (iOS AutoFill compatible)
+            ZStack {
+                // Hidden TextField for iOS AutoFill
+                TextField("", text: $otpCode)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .focused($isOTPFocused)
+                    .opacity(0)
+                    .frame(width: 1, height: 1)
+                    .onChange(of: otpCode) { old, new in
+                        handleOTPChange(old: old, new: new)
+                    }
+                
+                // Visual tiles (fixed geometry)
+                HStack(spacing: 12) {
+                    ForEach(0..<6, id: \.self) { index in
+                        VisualDigitTile(
+                            digit: digits[index],
+                            isFocused: isOTPFocused && index == otpCode.count,
+                            hasError: otpState == .error
+                        )
                     }
                 }
+                .frame(height: 64)
+                .modifier(ShakeEffect(shakes: shakeTrigger ? 2 : 0))
             }
-            .id(tileAnimationID)
-            .modifier(ShakeEffect(shakes: shakeTrigger ? 2 : 0))
             .padding(.horizontal, 20)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if !isOTPFocused {
+                    Haptics.shared.tap()
+                    isOTPFocused = true
+                }
+            }
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: otpState)
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: tileAnimationID)
             .animation(.spring(response: 0.3, dampingFraction: 0.7), value: shakeTrigger)
             
             // Micro copy state
@@ -572,16 +594,37 @@ struct VerificationScreen: View {
             Spacer()
         }
         .onAppear {
-            // Focus first digit after brief delay for smooth transition
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                focusedIndex = 0
-                otpState = .idle
-            }
             // Start resend countdown
             startResendTimer()
+            otpState = .idle
         }
         .onReceive(timer) { _ in
             updateResendTimer()
+        }
+    }
+    
+    func handleOTPChange(old: String, new: String) {
+        // Clear error immediately when user starts typing
+        if otpState == .error && new.count > old.count {
+            withAnimation(.easeOut(duration: 0.15)) {
+                otpState = .idle
+                errorMessage = nil
+            }
+        }
+        
+        // Filter to digits only
+        let filtered = new.filter { $0.isNumber }
+        otpCode = String(filtered.prefix(6))
+        
+        // Haptic on each new digit
+        if otpCode.count > old.filter({ $0.isNumber }).count {
+            Haptics.shared.tap()
+        }
+        
+        // Auto-verify when 6 digits entered
+        if otpCode.count == 6 {
+            isOTPFocused = false
+            verifyCode()
         }
     }
     
@@ -666,63 +709,11 @@ struct VerificationScreen: View {
         }
     }
     
-    func handleDigitChange(at index: Int, old: String, new: String) {
-        // Ignore changes during programmatic reset
-        if isResettingAfterError {
-            return
-        }
-        
-        // Clear error state immediately when user starts typing
-        if otpState == .error {
-            withAnimation(.easeOut(duration: 0.15)) {
-                otpState = .idle
-                errorMessage = nil
-            }
-        }
-        
-        let filtered = new.filter { $0.isNumber }
-        
-        // Handle paste
-        if filtered.count > 1 {
-            for (i, char) in filtered.prefix(6).enumerated() {
-                if index + i < 6 {
-                    digits[index + i] = String(char)
-                }
-            }
-            Haptics.shared.impact()
-            focusedIndex = nil
-            verifyCode()
-            return
-        }
-        
-        // Single digit
-        if filtered.count == 1 {
-            digits[index] = String(filtered.first!)
-            Haptics.shared.tap()
-            
-            // Auto-advance
-            if index < 5 {
-                focusedIndex = index + 1
-            } else {
-                // Last digit - dismiss keyboard and verify
-                focusedIndex = nil
-                verifyCode()
-            }
-        } else if new.isEmpty && old.count == 1 {
-            // Backspace
-            digits[index] = ""
-            if index > 0 {
-                focusedIndex = index - 1
-            }
-        }
-    }
-    
     func verifyCode() {
-        let code = digits.joined()
-        guard code.count == 6 else { return }
+        guard otpCode.count == 6 else { return }
         
         // Immediate keyboard dismissal
-        focusedIndex = nil
+        isOTPFocused = false
         
         // Instant UI state update
         errorMessage = nil
@@ -734,21 +725,16 @@ struct VerificationScreen: View {
             try? await Task.sleep(nanoseconds: 500_000_000)
             
             await MainActor.run {
-                if code == correctCode {
-                    // SUCCESS CHOREOGRAPHY
-                    performSuccessSequence()
+                if otpCode == correctCode {
+                    // SUCCESS
+                    onVerified()
                 } else {
-                    // ERROR WITH FOCUS RESET
+                    // ERROR
                     performErrorSequence()
                 }
                 isVerifying = false
             }
         }
-    }
-    
-    func performSuccessSequence() {
-        // Immediate transition to success moment
-        onVerified()
     }
     
     func performErrorSequence() {
@@ -760,85 +746,70 @@ struct VerificationScreen: View {
             otpState = .error
         }
         
-        // Unified tile shake - all tiles animate together
+        // Shake animation
         withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
             shakeTrigger.toggle()
-            tileAnimationID = UUID() // Force all tiles to sync
         }
         
-        // Clear and reset focus to first box (after shake starts)
+        // Clear code and refocus
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            // Set flag to prevent onChange from interfering
-            isResettingAfterError = true
+            otpCode = ""
             
-            // Clear all digits with unified transaction
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                digits = ["", "", "", "", "", ""]
-                tileAnimationID = UUID() // All tiles reset together
-            }
-            
-            // Reset flag and set focus to first box
-            // Error state remains until user starts typing
+            // Refocus hidden field
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                isResettingAfterError = false
-                focusedIndex = 0
+                isOTPFocused = true
             }
         }
     }
 }
 
-// MARK: - Digit Tile
+// MARK: - Visual Digit Tile (No TextField - Pure Visual)
 
-struct DigitTile: View {
-    @Binding var digit: String
+struct VisualDigitTile: View {
+    let digit: String
     let isFocused: Bool
     let hasError: Bool
-    let isVerifying: Bool
-    let animationID: UUID
     
     var body: some View {
-        TextField("", text: $digit)
-            .font(.system(size: 32, weight: .medium, design: .monospaced))
-            .foregroundColor(AppColors.textPrimary)
-            .multilineTextAlignment(.center)
-            .keyboardType(.numberPad)
-            .textContentType(.oneTimeCode)
-            .tint(AppColors.emerald)
-            .frame(maxWidth: .infinity)
-            .frame(height: 64)
-            .background(
-                ZStack {
-                    // Base glass fill
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(isFocused ? AppColors.otpFocusFill : AppColors.otpDefault)
-                        .background(.ultraThinMaterial)
-                    
-                    // Inner highlight (focused only)
-                    if isFocused {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [AppColors.otpFocusHighlight, Color.clear],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 1
-                            )
-                    }
-                }
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
+        ZStack {
+            Text(digit)
+                .font(.system(size: 32, weight: .medium, design: .monospaced))
+                .foregroundColor(AppColors.textPrimary)
+        }
+        .frame(width: 52, height: 64)
+        .background(
+            ZStack {
+                // Base glass fill
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(
-                        hasError ? AppColors.error :
-                        isFocused ? AppColors.otpFocusStroke :
-                        !digit.isEmpty ? AppColors.emerald.opacity(0.3) :
-                        AppColors.otpStroke,
-                        lineWidth: isFocused ? 2 : 1
-                    )
-            )
-            .scaleEffect(isFocused ? 1.05 : 1.0)
+                    .fill(isFocused ? AppColors.otpFocusFill : AppColors.otpDefault)
+                    .background(.ultraThinMaterial)
+                
+                // Inner highlight (focused only)
+                if isFocused {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [AppColors.otpFocusHighlight, Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1
+                        )
+                }
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                    hasError ? AppColors.error :
+                    isFocused ? AppColors.otpFocusStroke :
+                    !digit.isEmpty ? AppColors.emerald.opacity(0.3) :
+                    AppColors.otpStroke,
+                    lineWidth: isFocused ? 2 : 1
+                )
+        )
+        .scaleEffect(isFocused ? 1.03 : 1.0)
     }
 }
 

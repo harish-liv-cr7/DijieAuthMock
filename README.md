@@ -11,6 +11,14 @@ First-party quality authentication with **ceremonial vault unlock**, **determini
 **Button Gradients**: Subtle white gradients with emerald glow when enabled  
 **OTP Focus**: Emerald fill (10%) + emerald stroke (45%) + inner highlight
 
+### ✨ Final Stabilization (Complete)
+
+- ✅ **Zero microalignment** - hidden TextField approach eliminates per-tile jitter
+- ✅ **iOS AutoFill perfect** - phone (.telephoneNumber) + OTP (.oneTimeCode)
+- ✅ **Fixed geometry** - tiles are 52×64pt, no reflow on keyboard changes
+- ✅ **Country code metadata** - not inserted into editable phone field
+- ✅ **Single animation driver** - all tiles update in one transaction
+
 ---
 
 ## 🏛️ The Grand Ceremonial Unlock (1.87 seconds)
@@ -161,22 +169,30 @@ Resend available in 60s  (restart countdown)
 
 ## 🎯 Six-Tile OTP Excellence
 
-- **6 separate frosted glass tiles** (not one field)
-- **Perfect synchronization** - tile 5 fixed permanently
-- **Per-digit entry** with haptic tap
-- **Auto-advance** to next tile
+- **6 visual tiles** with **hidden TextField** (iOS AutoFill compatible)
+- **Perfect synchronization** - zero microalignment (fixed permanently)
+- **Per-digit visual** with haptic tap
 - **Auto-dismiss keyboard** on 6th digit
-- **Paste support** - distributes across tiles
-- **iOS SMS AutoFill** ready (.oneTimeCode content type)
-- **Focus reset** - first box every time on error
+- **Paste support** - iOS native
+- **SMS AutoFill** - taps suggestion, fills all tiles instantly
+- **textContentType: .oneTimeCode** - proper iOS integration
+- **Emerald focus** - shows on current digit position
 
-### Material Stack (Two-Tier)
+### How It Works
+
+- **Hidden TextField** collects the OTP string (AutoFill target)
+- **6 visual tiles** display individual digits (no per-tile focus)
+- **Tap any tile** to activate the hidden input
+- **No layout jitter** - tiles have fixed 52×64pt geometry
+- **Single animation driver** - all tiles update together
+
+### Material Stack
 
 Each tile has:
-1. Base highlight (white 2%)
+1. Base glass fill (white 4% default, emerald 10% when focused)
 2. Frosted glass (.ultraThinMaterial)
-3. Inner highlight stroke (white 8%, 0.5pt)
-4. Border (blue when active, error when wrong)
+3. Inner highlight stroke when focused (white 10%)
+4. Border (emerald 45% when focused, emerald 30% when filled, white 7% default)
 
 ---
 
@@ -194,8 +210,11 @@ Each tile has:
 
 - **Tap entire card** to summon keyboard
 - **Live formatting** as you type: (555) 123-4567
-- **Global country picker** (Apple Pay-grade)
-- **Thumb-natural** Continue button
+- **iOS AutoFill** - shows phone number suggestions (.telephoneNumber)
+- **Country code separate** - not inserted into editable field
+- **Digits only** - user enters national number (no +1 prefix)
+- **Global country picker** (10 countries, Apple Pay-grade)
+- **Thumb-natural** Continue button with emerald glow
 - **Instant response** - no delay
 - **Press physics** - 0.98x scale on touch
 
