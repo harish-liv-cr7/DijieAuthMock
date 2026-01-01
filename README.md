@@ -18,6 +18,9 @@ First-party quality authentication with **ceremonial vault unlock**, **determini
 - ✅ **Fixed geometry** - tiles are 52×64pt, no reflow on keyboard changes
 - ✅ **Country code metadata** - not inserted into editable phone field
 - ✅ **Single animation driver** - all tiles update in one transaction
+- ✅ **Visual caret** - slim emerald cursor with calm blink (0.5s cadence)
+- ✅ **E.164 parsing** - AutoFill +12097183133 → (209) 718-3133 correctly
+- ✅ **Crisp button** - reduced blur, top highlight, authority on dark
 
 ---
 
@@ -428,4 +431,34 @@ The entire flow:
 
 **This is not a redesign. This is first-party Apple-grade inevitability.**
 
-**Build and run with `⌘R` — zero errors, perfect synchronization, ceremonial unlock.** 🏛️
+## 🏠 Redesigned Home Experience
+
+**Welcoming layout** (replaces "NO DUMPS"):
+- Header with supportive microcopy: "Start a drop. Stay anonymous. Keep it moving."
+- **Home breadcrumb** - Quiet frosted glass indicator showing current location
+- **Primary action card** - "New dump" with camera icon, press physics
+- **Empty feed scaffold** - 3 placeholder glass rows (40% opacity)
+- Calm microcopy: "Your drops will show up here."
+
+## 💬 Premium Help Chat (iMessage-Tier)
+
+**Opened from question mark button**:
+
+**Features**:
+- Full-screen chat interface
+- Top bar: Back button + "Dijie Support" + "Usually replies instantly"
+- **Quick reply chips**: "How do drops work?" | "Privacy and safety" | "Report a bug"
+- **Chat bubbles**: Glass styling, different for incoming/outgoing
+- **Typing indicator**: Three-dot animation (0.6s cadence)
+- **Input bar**: Photo button + text field + send button (iMessage-style)
+- **Mock responses**: Local rule-based replies (drops, privacy, bugs)
+- **Smooth animations**: Bubbles fade + slide up, scroll to bottom
+
+**Interactions**:
+- Tap quick reply → sends immediately → shows typing → reply appears
+- Type message → send button activates (emerald when active)
+- Smooth keyboard choreography, no jitter
+
+---
+
+**Build and run with `⌘R` — complete experience: auth + home + help chat.** 🏛️

@@ -97,16 +97,23 @@ extension Color {
 class Haptics {
     static let shared = Haptics()
     
-    private let light = UIImpactFeedbackGenerator(style: .light)
-    private let medium = UIImpactFeedbackGenerator(style: .medium)
-    private let selection = UISelectionFeedbackGenerator()
-    private let notification = UINotificationFeedbackGenerator()
+    private let lightGenerator = UIImpactFeedbackGenerator(style: .light)
+    private let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
+    internal let selectionGenerator = UISelectionFeedbackGenerator()
+    private let notificationGenerator = UINotificationFeedbackGenerator()
     
-    func tap() { light.impactOccurred() }
-    func impact() { medium.impactOccurred() }
-    func select() { selection.selectionChanged() }
-    func success() { notification.notificationOccurred(.success) }
-    func error() { notification.notificationOccurred(.error) }
+    // Simple tap alias
+    func tap() { lightGenerator.impactOccurred() }
+    
+    // Explicit names to avoid clashes
+    func lightImpact() { lightGenerator.impactOccurred() }
+    func impact() { mediumGenerator.impactOccurred() }
+    
+    // Match call sites that use `select()`
+    func select() { selectionGenerator.selectionChanged() }
+    
+    func success() { notificationGenerator.notificationOccurred(.success) }
+    func error() { notificationGenerator.notificationOccurred(.error) }
 }
 
 // MARK: - Main Flow
@@ -333,21 +340,22 @@ struct PhoneEntryScreen: View {
                 .frame(height: 56)
                 .background(
                     ZStack {
-                        // Emerald glow (enabled only)
+                        // Emerald glow (enabled only, behind)
                         if isValid && !buttonPressed {
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
                                 .fill(AppColors.buttonGlow)
-                                .blur(radius: 16)
+                                .blur(radius: 12)
+                                .padding(-4)
                         }
                         
-                        // Button surface
+                        // Button surface (less blur, more authority)
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(
                                 isValid ?
                                 LinearGradient(
                                     colors: [
-                                        buttonPressed ? AppColors.buttonGradientTop.opacity(0.85) : AppColors.buttonGradientTop,
-                                        buttonPressed ? AppColors.buttonGradientBottom.opacity(0.85) : AppColors.buttonGradientBottom
+                                        buttonPressed ? AppColors.buttonGradientTop.opacity(0.90) : AppColors.buttonGradientTop,
+                                        buttonPressed ? AppColors.buttonGradientBottom.opacity(0.90) : AppColors.buttonGradientBottom
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
@@ -359,6 +367,22 @@ struct PhoneEntryScreen: View {
                                 )
                             )
                             .overlay(
+                                // Top inner highlight
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(
+                                        LinearGradient(
+                                            colors: [
+                                                isValid ? Color.white.opacity(0.15) : Color.clear,
+                                                Color.clear
+                                            ],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: 1
+                                    )
+                            )
+                            .overlay(
+                                // Outer stroke
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .strokeBorder(
                                         isValid ? AppColors.buttonStroke : AppColors.buttonDisabledStroke,
@@ -388,7 +412,20 @@ struct PhoneEntryScreen: View {
     }
     
     func formatPhone(_ text: String) -> String {
-        let digits = text.filter { $0.isNumber }
+        // Normalize input
+        let normalized = text.filter { $0.isNumber }
+        
+        // Handle E.164 format (AutoFill may provide +12097183133)
+        var digits = normalized
+        if normalized.count == 11 && normalized.hasPrefix("1") {
+            // E.164 US format: drop leading 1, keep 10 digits
+            digits = String(normalized.dropFirst())
+        } else if normalized.count > 10 {
+            // Other format: take last 10 digits
+            digits = String(normalized.suffix(10))
+        }
+        
+        // Format as (XXX) XXX-XXXX
         var formatted = ""
         for (i, d) in digits.prefix(10).enumerated() {
             if i == 0 { formatted += "(" }
@@ -763,18 +800,33 @@ struct VerificationScreen: View {
     }
 }
 
-// MARK: - Visual Digit Tile (No TextField - Pure Visual)
+// MARK: - Visual Digit Tile with Caret
 
 struct VisualDigitTile: View {
     let digit: String
     let isFocused: Bool
     let hasError: Bool
+    @State private var caretVisible: Bool = true
+    
+    let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
     
     var body: some View {
         ZStack {
+            // Digit text
             Text(digit)
                 .font(.system(size: 32, weight: .medium, design: .monospaced))
                 .foregroundColor(AppColors.textPrimary)
+            
+            // Caret indicator (when focused and empty)
+            if isFocused && digit.isEmpty {
+                Rectangle()
+                    .fill(AppColors.emerald.opacity(0.6))
+                    .frame(width: 2, height: 36)
+                    .opacity(caretVisible ? 1 : 0.3)
+                    .onReceive(timer) { _ in
+                        caretVisible.toggle()
+                    }
+            }
         }
         .frame(width: 52, height: 64)
         .background(
@@ -810,6 +862,7 @@ struct VisualDigitTile: View {
                 )
         )
         .scaleEffect(isFocused ? 1.03 : 1.0)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isFocused)
     }
 }
 
@@ -1068,28 +1121,143 @@ struct ShakeEffect: GeometryEffect {
 struct MainAppScreen: View {
     @State private var tabBarOpacity: Double = 0
     @State private var tabBarOffset: CGFloat = 10
+    @State private var showHelpChat: Bool = false
+    @State private var capturePressed: Bool = false
     
     var body: some View {
-        VStack {
-            HStack {
-                Text("dijie")
-                    .font(.system(size: 24, weight: .medium))
-                    .foregroundColor(AppColors.textPrimary)
-                    .tracking(2)
-                Spacer()
-                Image(systemName: "questionmark.circle")
-                    .font(.system(size: 24))
+        VStack(spacing: 0) {
+            // Header
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("dijie")
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundColor(AppColors.textPrimary)
+                        .tracking(2)
+                    Spacer()
+                    Button(action: {
+                        Haptics.shared.tap()
+                        showHelpChat = true
+                    }) {
+                        Image(systemName: "questionmark.circle.fill")
+                            .font(.system(size: 24))
+                            .foregroundColor(AppColors.textSecondary)
+                            .scaleEffect(1.0)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+                
+                // Supportive microcopy
+                Text("Start a drop. Stay anonymous. Keep it moving.")
+                    .font(.system(size: 15))
                     .foregroundColor(AppColors.textSecondary)
+                
+                // Home breadcrumb
+                HStack(spacing: 6) {
+                    Image(systemName: "house.fill")
+                        .font(.system(size: 11))
+                    Text("Home")
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .foregroundColor(AppColors.textTertiary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(AppColors.otpDefault)
+                        .background(.ultraThinMaterial)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(AppColors.glassHighlight, lineWidth: 0.5)
+                        )
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .padding(.horizontal, 20)
             .padding(.top, 20)
+            .padding(.bottom, 24)
             
-            Spacer()
-            
-            Text("NO DUMPS")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundColor(AppColors.textTertiary)
-                .tracking(1)
+            ScrollView {
+                VStack(spacing: 20) {
+                    // Primary capture action card
+                    Button(action: {
+                        Haptics.shared.impact()
+                        // Placeholder - switch to camera or show action
+                    }) {
+                        HStack(spacing: 16) {
+                            Image(systemName: "camera.fill")
+                                .font(.system(size: 32))
+                                .foregroundColor(AppColors.emerald)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("New dump")
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .foregroundColor(AppColors.textPrimary)
+                                
+                                Text("Share a moment instantly")
+                                    .font(.system(size: 15))
+                                    .foregroundColor(AppColors.textSecondary)
+                            }
+                            
+                            Spacer()
+                            
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(AppColors.textTertiary)
+                        }
+                        .padding(20)
+                        .background(
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(AppColors.glassCard)
+                                    .background(.ultraThinMaterial)
+                                
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(
+                                        LinearGradient(
+                                            colors: [AppColors.glassHighlight, Color.clear],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: 1
+                                    )
+                            }
+                            .shadow(color: AppColors.glassShadowOuter, radius: 12, y: 4)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .scaleEffect(capturePressed ? 0.98 : 1.0)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { _ in capturePressed = true }
+                            .onEnded { _ in capturePressed = false }
+                    )
+                    .animation(.spring(response: 0.3, dampingFraction: 0.7), value: capturePressed)
+                    
+                    // Empty feed scaffold
+                    VStack(spacing: 16) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(AppColors.otpDefault)
+                                .background(.ultraThinMaterial)
+                                .frame(height: 80)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(AppColors.glassHighlight, lineWidth: 0.5)
+                                )
+                                .opacity(0.4)
+                        }
+                        
+                        Text("Your drops will show up here.")
+                            .font(.system(size: 15))
+                            .foregroundColor(AppColors.textTertiary)
+                            .padding(.top, 8)
+                    }
+                    .padding(.top, 16)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 100)
+            }
             
             Spacer()
             
@@ -1134,6 +1302,381 @@ struct MainAppScreen: View {
                 tabBarOffset = 0
             }
         }
+        .fullScreenCover(isPresented: $showHelpChat) {
+            HelpChatView()
+        }
     }
 }
+
+// MARK: - Chat Bubble
+
+struct ChatBubbleView: View {
+    let message: HelpChatView.ChatMessage
+    
+    var body: some View {
+        HStack {
+            if message.isFromUser {
+                Spacer(minLength: 60)
+            }
+            
+            Text(message.text)
+                .font(.system(size: 17))
+                .foregroundColor(AppColors.textPrimary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(message.isFromUser ? AppColors.card : AppColors.otpDefault)
+                            .background(.ultraThinMaterial)
+                        
+                        if !message.isFromUser {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(AppColors.glassHighlight, lineWidth: 0.5)
+                        } else {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [AppColors.glassHighlight.opacity(1.5), Color.clear],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1
+                                )
+                        }
+                    }
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            
+            if !message.isFromUser {
+                Spacer(minLength: 60)
+            }
+        }
+    }
+}
+
+// MARK: - Typing Indicator
+
+struct TypingIndicatorView: View {
+    @State private var animating = false
+    
+    var body: some View {
+        HStack {
+            HStack(spacing: 6) {
+                ForEach(0..<3) { index in
+                    Circle()
+                        .fill(AppColors.textTertiary)
+                        .frame(width: 8, height: 8)
+                        .scaleEffect(animating ? 1.0 : 0.6)
+                        .animation(
+                            .easeInOut(duration: 0.6)
+                                .repeatForever()
+                                .delay(Double(index) * 0.2),
+                            value: animating
+                        )
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(AppColors.otpDefault)
+                    .background(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(AppColors.glassHighlight, lineWidth: 0.5)
+                    )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            
+            Spacer(minLength: 60)
+        }
+        .onAppear {
+            animating = true
+        }
+    }
+}
+
+// MARK: - Quick Reply Chip
+
+struct QuickReplyChip: View {
+    let text: String
+    let action: (String) -> Void
+    @State private var pressed = false
+    
+    var body: some View {
+        Button(action: {
+            Haptics.shared.select()
+            action(text)
+        }) {
+            Text(text)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundColor(AppColors.textPrimary)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(AppColors.card.opacity(0.6))
+                        .background(.ultraThinMaterial)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(AppColors.glassHighlight, lineWidth: 0.5)
+                        )
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .scaleEffect(pressed ? 0.96 : 1.0)
+        }
+        .buttonStyle(PlainButtonStyle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in pressed = true }
+                .onEnded { _ in pressed = false }
+        )
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: pressed)
+    }
+}
+
+// MARK: - Placeholder Extension
+
+extension View {
+    func placeholder<Content: View>(
+        when shouldShow: Bool,
+        alignment: Alignment = .leading,
+        @ViewBuilder placeholder: () -> Content
+    ) -> some View {
+        ZStack(alignment: alignment) {
+            placeholder().opacity(shouldShow ? 1 : 0)
+            self
+        }
+    }
+}
+
+// MARK: - Help Chat View
+
+struct HelpChatView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var messageText: String = ""
+    @State private var messages: [ChatMessage] = []
+    @State private var showTypingIndicator: Bool = false
+    @FocusState private var isInputFocused: Bool
+    
+    struct ChatMessage: Identifiable {
+        let id = UUID()
+        let text: String
+        let isFromUser: Bool
+        let timestamp: Date = Date()
+    }
+    
+    var body: some View {
+        ZStack {
+            AppColors.background.ignoresSafeArea()
+            
+            VStack(spacing: 0) {
+                // Header
+                VStack(spacing: 4) {
+                    HStack {
+                        Button(action: {
+                            Haptics.shared.tap()
+                            dismiss()
+                        }) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 16, weight: .semibold))
+                                Text("Back")
+                                    .font(.system(size: 17))
+                            }
+                            .foregroundColor(AppColors.emerald)
+                        }
+                        
+                        Spacer()
+                        
+                        Text("Dijie Support")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(AppColors.textPrimary)
+                        
+                        Spacer()
+                        
+                        // Spacer for alignment
+                        Color.clear.frame(width: 80)
+                    }
+                    
+                    Text("Usually replies instantly")
+                        .font(.system(size: 13))
+                        .foregroundColor(AppColors.textTertiary)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .background(
+                    AppColors.surface
+                        .overlay(
+                            Rectangle()
+                                .fill(AppColors.divider)
+                                .frame(height: 0.5),
+                            alignment: .bottom
+                        )
+                )
+                
+                // Quick reply chips
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        QuickReplyChip(text: "How do drops work?") { sendQuickReply($0) }
+                        QuickReplyChip(text: "Privacy and safety") { sendQuickReply($0) }
+                        QuickReplyChip(text: "Report a bug") { sendQuickReply($0) }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 16)
+                }
+                .background(AppColors.surface.opacity(0.5))
+                
+                // Messages
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            if messages.isEmpty {
+                                VStack(spacing: 12) {
+                                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                                        .font(.system(size: 48))
+                                        .foregroundColor(AppColors.textTertiary.opacity(0.5))
+                                    
+                                    Text("How can we help?")
+                                        .font(.system(size: 17, weight: .medium))
+                                        .foregroundColor(AppColors.textSecondary)
+                                }
+                                .padding(.top, 60)
+                            } else {
+                                ForEach(messages) { message in
+                                    ChatBubbleView(message: message)
+                                        .id(message.id)
+                                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                                }
+                            }
+                            
+                            if showTypingIndicator {
+                                TypingIndicatorView()
+                                    .id("typing")
+                                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 16)
+                    }
+                    .onChange(of: messages.count) { _, _ in
+                        if let lastMessage = messages.last {
+                            withAnimation {
+                                proxy.scrollTo(lastMessage.id, anchor: .bottom)
+                            }
+                        }
+                    }
+                    .onChange(of: showTypingIndicator) { _, _ in
+                        withAnimation {
+                            proxy.scrollTo("typing", anchor: .bottom)
+                        }
+                    }
+                }
+                
+                // Input bar
+                HStack(spacing: 12) {
+                    Button(action: {
+                        Haptics.shared.tap()
+                    }) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 20))
+                            .foregroundColor(AppColors.textSecondary)
+                    }
+                    
+                    TextField("", text: $messageText, axis: .vertical)
+                        .font(.system(size: 17))
+                        .foregroundColor(AppColors.textPrimary)
+                        .focused($isInputFocused)
+                        .tint(AppColors.emerald)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(AppColors.card.opacity(0.8))
+                                .background(.ultraThinMaterial)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(AppColors.divider, lineWidth: 0.5)
+                        )
+                        .placeholder(when: messageText.isEmpty) {
+                            Text("Message...")
+                                .font(.system(size: 17))
+                                .foregroundColor(AppColors.textTertiary)
+                                .padding(.leading, 16)
+                        }
+                    
+                    Button(action: {
+                        if !messageText.isEmpty {
+                            sendMessage()
+                        }
+                    }) {
+                        Image(systemName: messageText.isEmpty ? "arrow.up.circle" : "arrow.up.circle.fill")
+                            .font(.system(size: 28))
+                            .foregroundColor(messageText.isEmpty ? AppColors.textTertiary : AppColors.emerald)
+                    }
+                    .disabled(messageText.isEmpty)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(
+                    AppColors.surface
+                        .overlay(
+                            Rectangle()
+                                .fill(AppColors.divider)
+                                .frame(height: 0.5),
+                            alignment: .top
+                        )
+                )
+            }
+        }
+        .onAppear {
+            // Seed a friendly greeting
+            messages.append(ChatMessage(text: "Hi! I'm Dijie Support. How can I help?", isFromUser: false))
+        }
+    }
+    
+    // MARK: - Chat Helpers
+    func sendMessage() {
+        guard !messageText.isEmpty else { return }
+        let userMessage = messageText
+        messageText = ""
+        Haptics.shared.tap()
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            messages.append(ChatMessage(text: userMessage, isFromUser: true))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            withAnimation {
+                showTypingIndicator = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                withAnimation {
+                    showTypingIndicator = false
+                    messages.append(ChatMessage(text: getMockReply(for: userMessage), isFromUser: false))
+                }
+            }
+        }
+    }
+    func sendQuickReply(_ text: String) {
+        messageText = text
+        sendMessage()
+    }
+
+    func getMockReply(for message: String) -> String {
+        let lower = message.lowercased()
+        if lower.contains("drop") && lower.contains("work") {
+            return "Drops are anonymous photo shares that disappear. Tap the camera to create one!"
+        } else if lower.contains("privacy") || lower.contains("safety") {
+            return "We take privacy seriously. Your drops are ephemeral and your identity stays private."
+        } else if lower.contains("bug") || lower.contains("report") {
+            return "Thanks for reporting! What issue are you experiencing?"
+        } else {
+            return "I'm here to help! Feel free to ask anything about using Dijie."
+        }
+    }
+}
+
+// END OF FILE
 
