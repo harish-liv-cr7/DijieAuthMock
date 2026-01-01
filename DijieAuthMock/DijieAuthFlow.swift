@@ -6,6 +6,33 @@
 //
 
 import SwiftUI
+internal import Combine
+
+// MARK: - Country Data
+
+struct Country: Identifiable, Codable {
+    var id = UUID()
+    let name: String
+    let code: String
+    let dialCode: String
+    let flag: String
+    
+    static let unitedStates = Country(name: "United States", code: "US", dialCode: "+1", flag: "🇺🇸")
+    static let canada = Country(name: "Canada", code: "CA", dialCode: "+1", flag: "🇨🇦")
+    static let unitedKingdom = Country(name: "United Kingdom", code: "GB", dialCode: "+44", flag: "🇬🇧")
+    static let australia = Country(name: "Australia", code: "AU", dialCode: "+61", flag: "🇦🇺")
+    static let india = Country(name: "India", code: "IN", dialCode: "+91", flag: "🇮🇳")
+    static let germany = Country(name: "Germany", code: "DE", dialCode: "+49", flag: "🇩🇪")
+    static let france = Country(name: "France", code: "FR", dialCode: "+33", flag: "🇫🇷")
+    static let japan = Country(name: "Japan", code: "JP", dialCode: "+81", flag: "🇯🇵")
+    static let china = Country(name: "China", code: "CN", dialCode: "+86", flag: "🇨🇳")
+    static let brazil = Country(name: "Brazil", code: "BR", dialCode: "+55", flag: "🇧🇷")
+    
+    static let all: [Country] = [
+        unitedStates, canada, unitedKingdom, australia, india,
+        germany, france, japan, china, brazil
+    ]
+}
 
 // MARK: - Colors
 
@@ -114,6 +141,8 @@ struct PhoneEntryScreen: View {
     @State private var isLoading = false
     @FocusState private var isFocused: Bool
     @State private var buttonPressed = false
+    @State private var selectedCountry: Country = Country.unitedStates
+    @State private var showCountryPicker = false
     
     let onContinue: (String) -> Void
     
@@ -140,16 +169,26 @@ struct PhoneEntryScreen: View {
             
             // Phone card
             VStack(spacing: 20) {
-                HStack {
-                    Text("🇺🇸")
-                        .font(.system(size: 28))
-                    Text("United States")
-                        .font(.system(size: 17))
-                        .foregroundColor(AppColors.textPrimary)
-                    Spacer()
-                    Text("+1")
-                        .foregroundColor(AppColors.textSecondary)
+                // Apple Pay-grade country selector
+                Button(action: {
+                    Haptics.shared.tap()
+                    showCountryPicker = true
+                }) {
+                    HStack {
+                        Text(selectedCountry.flag)
+                            .font(.system(size: 28))
+                        Text(selectedCountry.name)
+                            .font(.system(size: 17))
+                            .foregroundColor(AppColors.textPrimary)
+                        Spacer()
+                        Text(selectedCountry.dialCode)
+                            .foregroundColor(AppColors.textSecondary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(AppColors.textTertiary)
+                    }
                 }
+                .buttonStyle(PlainButtonStyle())
                 
                 Rectangle()
                     .fill(Color.white.opacity(0.1))
@@ -236,6 +275,11 @@ struct PhoneEntryScreen: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
+        .sheet(isPresented: $showCountryPicker) {
+            CountryPickerSheet(selectedCountry: $selectedCountry)
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+        }
     }
     
     func formatPhone(_ text: String) -> String {
@@ -251,6 +295,61 @@ struct PhoneEntryScreen: View {
     }
 }
 
+// MARK: - Country Picker Sheet
+
+struct CountryPickerSheet: View {
+    @Binding var selectedCountry: Country
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationView {
+            List {
+                ForEach(Country.all) { country in
+                    Button(action: {
+                        Haptics.shared.select()
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            selectedCountry = country
+                        }
+                        dismiss()
+                    }) {
+                        HStack(spacing: 16) {
+                            Text(country.flag)
+                                .font(.system(size: 32))
+                            
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(country.name)
+                                    .font(.system(size: 17))
+                                    .foregroundColor(AppColors.textPrimary)
+                                
+                                Text(country.dialCode)
+                                    .font(.system(size: 14))
+                                    .foregroundColor(AppColors.textSecondary)
+                            }
+                            
+                            Spacer()
+                            
+                            if country.id == selectedCountry.id {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundColor(AppColors.accentBlue)
+                            }
+                        }
+                        .padding(.vertical, 8)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .listRowBackground(AppColors.glassTint.opacity(0.3))
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(AppColors.foundation)
+            .navigationTitle("Select Country")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
 // MARK: - Verification Screen
 
 struct VerificationScreen: View {
@@ -262,13 +361,18 @@ struct VerificationScreen: View {
     @State private var isVerifying = false
     @State private var errorMessage: String?
     @State private var shakeTrigger = false
-    @State private var microCopyState: MicroCopyState = .idle
+    @State private var otpState: OTPState = .idle
     @State private var isResettingAfterError = false
+    @State private var resendCountdown: Int = 60
+    @State private var canResend: Bool = false
+    @State private var isSendingCode: Bool = false
+    @State private var tileAnimationID: UUID = UUID()
     @FocusState private var focusedIndex: Int?
     
     let correctCode = "123456"
+    let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     
-    enum MicroCopyState {
+    enum OTPState {
         case idle
         case verifying
         case error
@@ -318,7 +422,8 @@ struct VerificationScreen: View {
                         digit: $digits[index],
                         isFocused: focusedIndex == index,
                         hasError: errorMessage != nil,
-                        isVerifying: isVerifying
+                        isVerifying: isVerifying,
+                        animationID: tileAnimationID
                     )
                     .focused($focusedIndex, equals: index)
                     .onChange(of: digits[index]) { old, new in
@@ -326,15 +431,31 @@ struct VerificationScreen: View {
                     }
                 }
             }
+            .id(tileAnimationID)
             .modifier(ShakeEffect(shakes: shakeTrigger ? 2 : 0))
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: shakeTrigger)
             .padding(.horizontal, 20)
             
             // Micro copy state
-            Text(microCopyText)
-                .font(.system(size: 13))
-                .foregroundColor(microCopyColor)
-                .padding(.top, 16)
-                .animation(.easeInOut(duration: 0.2), value: microCopyState)
+            VStack(spacing: 8) {
+                Text(microCopyText)
+                    .font(.system(size: 13))
+                    .foregroundColor(microCopyColor)
+                    .animation(.easeInOut(duration: 0.2), value: otpState)
+                
+                // Error state persistent message
+                if otpState == .error {
+                    Text("That code did not work. Try again.")
+                        .font(.system(size: 13))
+                        .foregroundColor(AppColors.error.opacity(0.8))
+                        .transition(.opacity)
+                }
+                
+                // Resend timer / button
+                resendControl
+                    .padding(.top, 4)
+            }
+            .padding(.top, 16)
             
             Text("Code: \(correctCode)")
                 .font(.system(size: 13))
@@ -348,24 +469,94 @@ struct VerificationScreen: View {
             // Focus first digit after brief delay for smooth transition
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 focusedIndex = 0
-                microCopyState = .idle
+                otpState = .idle
             }
+            // Start resend countdown
+            startResendTimer()
+        }
+        .onReceive(timer) { _ in
+            updateResendTimer()
         }
     }
     
     var microCopyText: String {
-        switch microCopyState {
+        switch otpState {
         case .idle: return "Enter the 6-digit code"
         case .verifying: return "Verifying..."
-        case .error: return "That code didn't work"
+        case .error: return "" // Error message shown separately below
         }
     }
     
     var microCopyColor: Color {
-        switch microCopyState {
+        switch otpState {
         case .idle: return AppColors.textTertiary
         case .verifying: return AppColors.textSecondary
         case .error: return AppColors.error
+        }
+    }
+    
+    var resendControl: some View {
+        Group {
+            if isSendingCode {
+                Text("Sending new code...")
+                    .font(.system(size: 13))
+                    .foregroundColor(AppColors.textSecondary)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else if canResend {
+                Button(action: handleResend) {
+                    Text("Resend code")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(AppColors.accentBlue)
+                }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            } else {
+                Text("Resend available in \(resendCountdown)s")
+                    .font(.system(size: 13))
+                    .foregroundColor(AppColors.textTertiary)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: canResend)
+        .animation(.easeInOut(duration: 0.25), value: isSendingCode)
+    }
+    
+    func startResendTimer() {
+        resendCountdown = 60
+        canResend = false
+    }
+    
+    func updateResendTimer() {
+        if resendCountdown > 0 {
+            resendCountdown -= 1
+            if resendCountdown == 0 {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    canResend = true
+                }
+            }
+        }
+    }
+    
+    func handleResend() {
+        guard canResend && !isSendingCode else { return }
+        
+        Haptics.shared.tap()
+        
+        // Immediate UI feedback
+        withAnimation(.easeInOut(duration: 0.2)) {
+            isSendingCode = true
+        }
+        
+        // Simulate sending (background task)
+        Task {
+            try? await Task.sleep(nanoseconds: 1_200_000_000) // 1.2s
+            
+            await MainActor.run {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    isSendingCode = false
+                    canResend = false
+                    resendCountdown = 60
+                }
+            }
         }
     }
     
@@ -373,6 +564,14 @@ struct VerificationScreen: View {
         // Ignore changes during programmatic reset
         if isResettingAfterError {
             return
+        }
+        
+        // Clear error state immediately when user starts typing
+        if otpState == .error {
+            withAnimation(.easeOut(duration: 0.15)) {
+                otpState = .idle
+                errorMessage = nil
+            }
         }
         
         let filtered = new.filter { $0.isNumber }
@@ -422,7 +621,7 @@ struct VerificationScreen: View {
         // Instant UI state update
         errorMessage = nil
         isVerifying = true
-        microCopyState = .verifying
+        otpState = .verifying
         
         // Background verification
         Task {
@@ -449,12 +648,16 @@ struct VerificationScreen: View {
     func performErrorSequence() {
         // Immediate error feedback
         Haptics.shared.error()
-        errorMessage = "Incorrect code, try again"
-        microCopyState = .error
         
-        // Shake animation
+        // Set persistent error state
+        withAnimation(.easeOut(duration: 0.2)) {
+            otpState = .error
+        }
+        
+        // Unified tile shake - all tiles animate together
         withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
             shakeTrigger.toggle()
+            tileAnimationID = UUID() // Force all tiles to sync
         }
         
         // Clear and reset focus to first box (after shake starts)
@@ -462,14 +665,14 @@ struct VerificationScreen: View {
             // Set flag to prevent onChange from interfering
             isResettingAfterError = true
             
-            // Clear all digits
-            digits = ["", "", "", "", "", ""]
-            
-            // Clear error state
-            errorMessage = nil
-            microCopyState = .idle
+            // Clear all digits with unified transaction
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                digits = ["", "", "", "", "", ""]
+                tileAnimationID = UUID() // All tiles reset together
+            }
             
             // Reset flag and set focus to first box
+            // Error state remains until user starts typing
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                 isResettingAfterError = false
                 focusedIndex = 0
@@ -485,6 +688,7 @@ struct DigitTile: View {
     let isFocused: Bool
     let hasError: Bool
     let isVerifying: Bool
+    let animationID: UUID
     
     var body: some View {
         ZStack {
@@ -493,12 +697,23 @@ struct DigitTile: View {
                 .foregroundColor(AppColors.textPrimary)
                 .multilineTextAlignment(.center)
                 .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
                 .frame(maxWidth: .infinity)
                 .frame(height: 64)
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(digit.isEmpty ? AppColors.glassTint.opacity(0.3) : AppColors.glassTint.opacity(0.6))
-                        .background(.ultraThinMaterial)
+                    ZStack {
+                        // Two-tier material depth
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color.white.opacity(0.02))
+                        
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(digit.isEmpty ? AppColors.glassTint.opacity(0.3) : AppColors.glassTint.opacity(0.6))
+                            .background(.ultraThinMaterial)
+                        
+                        // Inner highlight stroke
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+                    }
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
@@ -512,9 +727,9 @@ struct DigitTile: View {
                         )
                 )
                 .scaleEffect(isFocused ? 1.05 : 1.0)
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isFocused)
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: digit)
         }
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isFocused)
+        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: animationID)
     }
 }
 
@@ -523,19 +738,26 @@ struct DigitTile: View {
 struct SuccessMomentView: View {
     let onComplete: () -> Void
     
-    @State private var phase: AnimationPhase = .ringDraw
+    @State private var phase: CeremonialPhase = .stillness
+    @State private var glyphOpacity: Double = 0
+    @State private var glyphScale: CGFloat = 1.35
     @State private var ringProgress: CGFloat = 0
-    @State private var checkScale: CGFloat = 0
-    @State private var checkOpacity: Double = 0
+    @State private var checkProgress: CGFloat = 0
+    @State private var haloScale: CGFloat = 1.0
+    @State private var haloOpacity: Double = 0
+    @State private var shadowOpacity: Double = 0
     @State private var labelOpacity: Double = 0
-    @State private var pulseScale: CGFloat = 1.0
+    @State private var sealScale: CGFloat = 1.0
+    @State private var contentBlur: CGFloat = 10
+    @State private var contentScale: CGFloat = 1.03
     
-    enum AnimationPhase {
-        case ringDraw
-        case ringSettle
-        case checkAppear
-        case pulse
-        case dissolve
+    enum CeremonialPhase {
+        case stillness       // 140ms - breathing space
+        case materialization // 320ms - glyph appears, heavy and slow
+        case identityPulse   // 380ms - deep halo bloom
+        case lockIn          // moment - haptic fires
+        case seal            // 220ms - hold in silence
+        case dissolve        // 300ms - morph into home
     }
     
     var body: some View {
@@ -546,80 +768,175 @@ struct SuccessMomentView: View {
             VStack {
                 Spacer()
                 
-                // Center unlock animation
+                // Monumental unlock glyph
                 ZStack {
-                    // Ring
+                    // Deep halo expansion (identity pulse)
                     Circle()
-                        .trim(from: 0, to: ringProgress)
-                        .stroke(
-                            AppColors.accentBlue,
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    AppColors.accentBlue.opacity(haloOpacity * 0.25),
+                                    AppColors.accentBlue.opacity(haloOpacity * 0.08),
+                                    Color.clear
+                                ],
+                                center: .center,
+                                startRadius: 10,
+                                endRadius: 90
+                            )
                         )
-                        .frame(width: 64, height: 64)
-                        .rotationEffect(.degrees(-90))
+                        .frame(width: 180, height: 180)
+                        .scaleEffect(haloScale)
+                        .blur(radius: 12)
                     
-                    // Checkmark
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundColor(AppColors.accentBlue)
-                        .scaleEffect(checkScale)
-                        .opacity(checkOpacity)
+                    // Z-depth shadow bloom
+                    Circle()
+                        .fill(Color.black.opacity(shadowOpacity * 0.4))
+                        .frame(width: 96, height: 96)
+                        .blur(radius: 16)
+                        .offset(y: 4)
+                    
+                    // Glyph container
+                    ZStack {
+                        // Ring
+                        Circle()
+                            .trim(from: 0, to: ringProgress)
+                            .stroke(
+                                AppColors.accentBlue,
+                                style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
+                            )
+                            .frame(width: 88, height: 88)
+                            .rotationEffect(.degrees(-90))
+                        
+                        // Checkmark (draws in)
+                        if checkProgress > 0 {
+                            CheckmarkShape()
+                                .trim(from: 0, to: checkProgress)
+                                .stroke(
+                                    AppColors.accentBlue,
+                                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
+                                )
+                                .frame(width: 44, height: 44)
+                        }
+                    }
+                    .scaleEffect(glyphScale * sealScale)
+                    .opacity(glyphOpacity)
                 }
-                .scaleEffect(pulseScale)
                 
                 // Connected label
                 Text("Connected")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(AppColors.textSecondary)
                     .opacity(labelOpacity)
-                    .padding(.top, 24)
+                    .padding(.top, 32)
                 
                 Spacer()
             }
         }
         .onAppear {
-            performUnlockAnimation()
+            performCeremonialUnlock()
         }
     }
     
-    func performUnlockAnimation() {
-        // Phase 1: Ring draw (300ms)
-        withAnimation(.easeOut(duration: 0.3)) {
-            ringProgress = 1.0
+    func performCeremonialUnlock() {
+        // Stage A: Stillness (140ms) - Breathing space after OTP disappears
+        phase = .stillness
+        // Empty silence - primes emotional attention
+        
+        // Stage B: Core glyph materialization (320ms) - Heavy, weighty appearance
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            phase = .materialization
+            
+            // Glyph fades in with weight
+            withAnimation(.easeOut(duration: 0.32)) {
+                glyphOpacity = 1.0
+                glyphScale = 1.35
+                shadowOpacity = 1.0
+            }
+            
+            // Ring draws slowly
+            withAnimation(.easeInOut(duration: 0.32)) {
+                ringProgress = 1.0
+            }
         }
         
-        // Phase 2: Ring settle + check appear (200ms delay)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            phase = .checkAppear
+        // Stage C: Identity pulse (380ms) - Deep halo bloom
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.46) {
+            phase = .identityPulse
             
-            // Success haptic at lock-in moment
+            // Slow, deep halo expansion (like FaceID but slower)
+            withAnimation(.easeOut(duration: 0.38)) {
+                haloScale = 1.5
+                haloOpacity = 1.0
+            }
+            
+            // Check draws in during bloom
+            withAnimation(.easeOut(duration: 0.28).delay(0.1)) {
+                checkProgress = 1.0
+            }
+        }
+        
+        // Stage D: Lock-in haptic (fires AFTER bloom finishes)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.84) {
+            phase = .lockIn
+            
+            // Deliberate haptic after bloom completes
             Haptics.shared.success()
             
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
-                checkScale = 1.0
-                checkOpacity = 1.0
+            // Label appears
+            withAnimation(.easeOut(duration: 0.2)) {
                 labelOpacity = 1.0
             }
         }
         
-        // Phase 3: Micro pulse (150ms delay)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
-            phase = .pulse
-            withAnimation(.easeInOut(duration: 0.2)) {
-                pulseScale = 1.08
+        // Stage E: Seal (220ms) - Gentle contraction and silence
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.90) {
+            phase = .seal
+            
+            // Glyph gently contracts 2% and holds
+            withAnimation(.easeInOut(duration: 0.22)) {
+                sealScale = 0.98
+                haloOpacity = 0.6
             }
-            withAnimation(.easeInOut(duration: 0.2).delay(0.2)) {
-                pulseScale = 1.0
-            }
+            
+            // Hold in silence (trust forms here)
+            // 220ms of stillness
         }
         
-        // Phase 4: Dissolve and reveal home (total 750ms)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+        // Stage F: Morph into home (300ms) - Only now
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.12) {
             phase = .dissolve
+            
+            // Glyph dissolves into center of home
             withAnimation(.easeOut(duration: 0.3)) {
+                glyphOpacity = 0
+                labelOpacity = 0
                 onComplete()
             }
         }
+        
+        // Total time: ~1.12s (within 850ms-1.2s target)
+    }
+}
+
+// MARK: - Checkmark Shape
+
+struct CheckmarkShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        
+        let width = rect.width
+        let height = rect.height
+        
+        // Start point (left side of check)
+        path.move(to: CGPoint(x: width * 0.2, y: height * 0.5))
+        
+        // Bottom point (bend of check)
+        path.addLine(to: CGPoint(x: width * 0.42, y: height * 0.72))
+        
+        // End point (top right)
+        path.addLine(to: CGPoint(x: width * 0.8, y: height * 0.28))
+        
+        return path
     }
 }
 
@@ -700,3 +1017,4 @@ struct MainAppScreen: View {
         }
     }
 }
+
