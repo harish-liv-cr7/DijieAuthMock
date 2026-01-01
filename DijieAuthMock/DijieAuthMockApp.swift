@@ -9,9 +9,16 @@ import SwiftUI
 
 @main
 struct DijieAuthMockApp: App {
+    
+    init() {
+        // Force dark mode
+        UITextField.appearance().keyboardAppearance = .dark
+    }
+    
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            AuthFlow()
+                .preferredColorScheme(.dark)
         }
     }
 }
