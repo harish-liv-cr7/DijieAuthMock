@@ -1,6 +1,15 @@
 # DIJIE — Apple-Grade Authentication (Final Build)
 
-First-party quality authentication with **ceremonial vault unlock**, **deterministic hold**, **perfect tile synchronization**, and **global country selection**.
+First-party quality authentication with **ceremonial vault unlock**, **deterministic hold**, **perfect tile synchronization**, and **Obsidian glass design system**.
+
+## 🎨 Obsidian Glass Design System
+
+**Base Surfaces**: `#050505` → `#0B0B0B` → `#111111` → `#1A1A1A`  
+**Text**: `#FFFFFF` → `#A7A7A7` → `#6A6A6A` → `#3A3A3A`  
+**Accent**: `#00D7A7` (Emerald)  
+**Glass Cards**: Multi-layer with highlight strokes, inner shadows, blur radius 30-40pt  
+**Button Gradients**: Subtle white gradients with emerald glow when enabled  
+**OTP Focus**: Emerald fill (10%) + emerald stroke (45%) + inner highlight
 
 ---
 
@@ -194,14 +203,15 @@ Each tile has:
 
 ## 🏗️ Material Quality
 
-- **Pure OLED black** foundation (#000000)
-- **Frosted graphite blue** accent (no orange anywhere)
+- **Obsidian black** foundation (#050505 - #111111)
+- **Emerald accent** (#00D7A7 - vibrant, premium)
+- **Glass card materials** (multi-layer with top highlights, inner shadows)
+- **Button gradients** (white 20% → 10% with emerald glow)
+- **OTP emerald focus** (10% fill, 45% stroke, inner highlight)
 - **Two-tier material depth** (layered elevation)
-- **Inner highlight strokes** (white 8% opacity)
 - **Z-depth shadows** (soft, subtle)
-- **Radial gradient halos** (deep, expansive)
+- **Radial gradient halos** (emerald bloom)
 - **Spring physics** on all interactions
-- **Cold precision** aesthetic
 
 ---
 

@@ -34,17 +34,62 @@ struct Country: Identifiable, Codable {
     ]
 }
 
-// MARK: - Colors
+// MARK: - Colors (Obsidian Glass System)
 
 struct AppColors {
-    static let foundation = Color.black
-    static let accentBlue = Color(red: 0.45, green: 0.55, blue: 0.70)
-    static let accentBright = Color(red: 0.60, green: 0.70, blue: 0.85)
-    static let textPrimary = Color.white.opacity(0.95)
-    static let textSecondary = Color.white.opacity(0.65)
-    static let textTertiary = Color.white.opacity(0.45)
-    static let glassTint = Color(red: 0.10, green: 0.12, blue: 0.15)
-    static let error = Color(red: 0.85, green: 0.35, blue: 0.35)
+    // Base
+    static let background = Color(hex: "050505")
+    static let surface = Color(hex: "0B0B0B")
+    static let card = Color(hex: "111111")
+    static let divider = Color(hex: "1A1A1A")
+    
+    // Text
+    static let textPrimary = Color(hex: "FFFFFF")
+    static let textSecondary = Color(hex: "A7A7A7")
+    static let textTertiary = Color(hex: "6A6A6A")
+    static let textDisabled = Color(hex: "3A3A3A")
+    
+    // Accent (Emerald)
+    static let emerald = Color(hex: "00D7A7")
+    
+    // Legacy aliases for compatibility
+    static let foundation = background
+    static let accentBlue = emerald
+    static let error = Color(hex: "FF3B30")
+    
+    // Glass materials
+    static let glassCard = Color(red: 17/255, green: 17/255, blue: 17/255, opacity: 0.72)
+    static let glassHighlight = Color.white.opacity(0.06)
+    static let glassShadowInner = Color.black.opacity(0.45)
+    static let glassShadowOuter = Color.black.opacity(0.55)
+    
+    // OTP tiles
+    static let otpDefault = Color.white.opacity(0.04)
+    static let otpStroke = Color.white.opacity(0.07)
+    static let otpFocusFill = emerald.opacity(0.10)
+    static let otpFocusStroke = emerald.opacity(0.45)
+    static let otpFocusHighlight = Color.white.opacity(0.10)
+    
+    // Button states
+    static let buttonDisabledFill = Color.white.opacity(0.06)
+    static let buttonDisabledStroke = Color.white.opacity(0.08)
+    static let buttonDisabledText = Color.white.opacity(0.25)
+    static let buttonGradientTop = Color.white.opacity(0.20)
+    static let buttonGradientBottom = Color.white.opacity(0.10)
+    static let buttonStroke = Color.white.opacity(0.12)
+    static let buttonGlow = emerald.opacity(0.18)
+}
+
+extension Color {
+    init(hex: String) {
+        let hex = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int: UInt64 = 0
+        Scanner(string: hex).scanHexInt64(&int)
+        let r = Double((int >> 16) & 0xFF) / 255
+        let g = Double((int >> 8) & 0xFF) / 255
+        let b = Double(int & 0xFF) / 255
+        self.init(red: r, green: g, blue: b)
+    }
 }
 
 // MARK: - Haptics
@@ -191,7 +236,7 @@ struct PhoneEntryScreen: View {
                 .buttonStyle(PlainButtonStyle())
                 
                 Rectangle()
-                    .fill(Color.white.opacity(0.1))
+                    .fill(AppColors.divider)
                     .frame(height: 1)
                 
                 VStack(alignment: .leading, spacing: 8) {
@@ -213,9 +258,36 @@ struct PhoneEntryScreen: View {
             }
             .padding(20)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(AppColors.glassTint.opacity(0.6))
-                    .background(.ultraThinMaterial)
+                ZStack {
+                    // Glass card material
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(AppColors.glassCard)
+                        .background(.ultraThinMaterial)
+                    
+                    // Top highlight
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [AppColors.glassHighlight, Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1
+                        )
+                    
+                    // Inner shadow (top edge)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [AppColors.glassShadowInner, Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(height: 2)
+                        .offset(y: -9)
+                }
+                .shadow(color: AppColors.glassShadowOuter, radius: 12, y: 4)
             )
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .padding(.horizontal, 20)
@@ -253,14 +325,46 @@ struct PhoneEntryScreen: View {
                     } else {
                         Text("Continue")
                             .font(.system(size: 17, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(isValid ? AppColors.textPrimary : AppColors.buttonDisabledText)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
                 .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(isValid ? AppColors.accentBlue : AppColors.accentBlue.opacity(0.3))
+                    ZStack {
+                        // Emerald glow (enabled only)
+                        if isValid && !buttonPressed {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(AppColors.buttonGlow)
+                                .blur(radius: 16)
+                        }
+                        
+                        // Button surface
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(
+                                isValid ?
+                                LinearGradient(
+                                    colors: [
+                                        buttonPressed ? AppColors.buttonGradientTop.opacity(0.85) : AppColors.buttonGradientTop,
+                                        buttonPressed ? AppColors.buttonGradientBottom.opacity(0.85) : AppColors.buttonGradientBottom
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ) :
+                                LinearGradient(
+                                    colors: [AppColors.buttonDisabledFill, AppColors.buttonDisabledFill],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(
+                                        isValid ? AppColors.buttonStroke : AppColors.buttonDisabledStroke,
+                                        lineWidth: 1
+                                    )
+                            )
+                    }
                 )
                 .scaleEffect(buttonPressed ? 0.98 : 1.0)
             }
@@ -337,12 +441,12 @@ struct CountryPickerSheet: View {
                         .padding(.vertical, 8)
                     }
                     .buttonStyle(PlainButtonStyle())
-                    .listRowBackground(AppColors.glassTint.opacity(0.3))
+                    .listRowBackground(AppColors.surface)
                 }
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(AppColors.foundation)
+            .background(AppColors.background)
             .navigationTitle("Select Country")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -699,21 +803,28 @@ struct DigitTile: View {
             .multilineTextAlignment(.center)
             .keyboardType(.numberPad)
             .textContentType(.oneTimeCode)
+            .tint(AppColors.emerald)
             .frame(maxWidth: .infinity)
             .frame(height: 64)
             .background(
                 ZStack {
-                    // Two-tier material depth
+                    // Base glass fill
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color.white.opacity(0.02))
-                    
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(digit.isEmpty ? AppColors.glassTint.opacity(0.3) : AppColors.glassTint.opacity(0.6))
+                        .fill(isFocused ? AppColors.otpFocusFill : AppColors.otpDefault)
                         .background(.ultraThinMaterial)
                     
-                    // Inner highlight stroke
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+                    // Inner highlight (focused only)
+                    if isFocused {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [AppColors.otpFocusHighlight, Color.clear],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1
+                            )
+                    }
                 }
             )
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -721,9 +832,9 @@ struct DigitTile: View {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(
                         hasError ? AppColors.error :
-                        isFocused ? AppColors.accentBlue :
-                        !digit.isEmpty ? AppColors.accentBlue.opacity(0.5) :
-                        Color.white.opacity(0.2),
+                        isFocused ? AppColors.otpFocusStroke :
+                        !digit.isEmpty ? AppColors.emerald.opacity(0.3) :
+                        AppColors.otpStroke,
                         lineWidth: isFocused ? 2 : 1
                     )
             )
@@ -775,8 +886,8 @@ struct SuccessMomentView: View {
                         .fill(
                             RadialGradient(
                                 colors: [
-                                    AppColors.accentBlue.opacity(haloOpacity * 0.25),
-                                    AppColors.accentBlue.opacity(haloOpacity * 0.08),
+                                    AppColors.emerald.opacity(haloOpacity * 0.25),
+                                    AppColors.emerald.opacity(haloOpacity * 0.08),
                                     Color.clear
                                 ],
                                 center: .center,
@@ -801,7 +912,7 @@ struct SuccessMomentView: View {
                         Circle()
                             .trim(from: 0, to: ringProgress)
                             .stroke(
-                                AppColors.accentBlue,
+                                AppColors.emerald,
                                 style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
                             )
                             .frame(width: 88, height: 88)
@@ -812,7 +923,7 @@ struct SuccessMomentView: View {
                             CheckmarkShape()
                                 .trim(from: 0, to: checkProgress)
                                 .stroke(
-                                    AppColors.accentBlue,
+                                    AppColors.emerald,
                                     style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
                                 )
                                 .frame(width: 44, height: 44)
@@ -1022,9 +1133,22 @@ struct MainAppScreen: View {
                 }
             }
             .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(AppColors.glassTint.opacity(0.6))
-                    .background(.ultraThinMaterial)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(AppColors.glassCard)
+                        .background(.ultraThinMaterial)
+                    
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [AppColors.glassHighlight, Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 1
+                        )
+                }
+                .shadow(color: AppColors.glassShadowOuter, radius: 12, y: 4)
             )
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .padding(.horizontal, 20)
