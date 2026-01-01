@@ -42,6 +42,7 @@ class Haptics {
 enum AuthState {
     case phoneEntry
     case verification
+    case successMoment
     case authenticated
 }
 
@@ -71,8 +72,9 @@ struct AuthFlow: View {
                     VerificationScreen(
                         phoneNumber: phoneNumber,
                         onVerified: {
-                            withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
-                                state = .authenticated
+                            // Immediate transition to success moment
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                state = .successMoment
                             }
                         },
                         onBack: {
@@ -83,12 +85,22 @@ struct AuthFlow: View {
                     )
                     .transition(.asymmetric(
                         insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .move(edge: .trailing).combined(with: .opacity)
+                        removal: .opacity
                     ))
+                    
+                case .successMoment:
+                    SuccessMomentView {
+                        // Morph into home
+                        state = .authenticated
+                    }
+                    .transition(.opacity)
                     
                 case .authenticated:
                     MainAppScreen()
-                        .transition(.scale(scale: 0.95).combined(with: .opacity))
+                        .transition(.asymmetric(
+                            insertion: .scale(scale: 1.02).combined(with: .opacity),
+                            removal: .opacity
+                        ))
                 }
             }
         }
@@ -248,11 +260,10 @@ struct VerificationScreen: View {
     
     @State private var digits: [String] = ["", "", "", "", "", ""]
     @State private var isVerifying = false
-    @State private var isSuccess = false
-    @State private var showSuccessMark = false
     @State private var errorMessage: String?
     @State private var shakeTrigger = false
     @State private var microCopyState: MicroCopyState = .idle
+    @State private var isResettingAfterError = false
     @FocusState private var focusedIndex: Int?
     
     let correctCode = "123456"
@@ -260,7 +271,6 @@ struct VerificationScreen: View {
     enum MicroCopyState {
         case idle
         case verifying
-        case success
         case error
     }
     
@@ -301,40 +311,22 @@ struct VerificationScreen: View {
             .padding(.horizontal, 40)
             .padding(.bottom, 48)
             
-            // Six digit tiles with success overlay
-            ZStack {
-                HStack(spacing: 12) {
-                    ForEach(0..<6, id: \.self) { index in
-                        DigitTile(
-                            digit: $digits[index],
-                            isFocused: focusedIndex == index,
-                            hasError: errorMessage != nil,
-                            isSuccess: isSuccess,
-                            isVerifying: isVerifying
-                        )
-                        .focused($focusedIndex, equals: index)
-                        .onChange(of: digits[index]) { old, new in
-                            handleDigitChange(at: index, old: old, new: new)
-                        }
+            // Six digit tiles
+            HStack(spacing: 12) {
+                ForEach(0..<6, id: \.self) { index in
+                    DigitTile(
+                        digit: $digits[index],
+                        isFocused: focusedIndex == index,
+                        hasError: errorMessage != nil,
+                        isVerifying: isVerifying
+                    )
+                    .focused($focusedIndex, equals: index)
+                    .onChange(of: digits[index]) { old, new in
+                        handleDigitChange(at: index, old: old, new: new)
                     }
                 }
-                .modifier(ShakeEffect(shakes: shakeTrigger ? 2 : 0))
-                
-                // Success checkmark overlay
-                if showSuccessMark {
-                    Circle()
-                        .fill(AppColors.accentBlue)
-                        .frame(width: 48, height: 48)
-                        .overlay(
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundColor(.white)
-                        )
-                        .scaleEffect(showSuccessMark ? 1.0 : 0.5)
-                        .opacity(showSuccessMark ? 1.0 : 0)
-                        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: showSuccessMark)
-                }
             }
+            .modifier(ShakeEffect(shakes: shakeTrigger ? 2 : 0))
             .padding(.horizontal, 20)
             
             // Micro copy state
@@ -365,7 +357,6 @@ struct VerificationScreen: View {
         switch microCopyState {
         case .idle: return "Enter the 6-digit code"
         case .verifying: return "Verifying..."
-        case .success: return "Connected"
         case .error: return "That code didn't work"
         }
     }
@@ -374,12 +365,16 @@ struct VerificationScreen: View {
         switch microCopyState {
         case .idle: return AppColors.textTertiary
         case .verifying: return AppColors.textSecondary
-        case .success: return AppColors.accentBlue
         case .error: return AppColors.error
         }
     }
     
     func handleDigitChange(at index: Int, old: String, new: String) {
+        // Ignore changes during programmatic reset
+        if isResettingAfterError {
+            return
+        }
+        
         let filtered = new.filter { $0.isNumber }
         
         // Handle paste
@@ -447,22 +442,8 @@ struct VerificationScreen: View {
     }
     
     func performSuccessSequence() {
-        // Step 1: Success haptic (immediate)
-        Haptics.shared.success()
-        
-        // Step 2: Tiles become success object (material shift)
-        isSuccess = true
-        microCopyState = .success
-        
-        // Step 3: Success mark appears (0.1s delay)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            showSuccessMark = true
-        }
-        
-        // Step 4: Morph transition to next screen (0.6s total)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            onVerified()
-        }
+        // Immediate transition to success moment
+        onVerified()
     }
     
     func performErrorSequence() {
@@ -478,12 +459,21 @@ struct VerificationScreen: View {
         
         // Clear and reset focus to first box (after shake starts)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            // Set flag to prevent onChange from interfering
+            isResettingAfterError = true
+            
+            // Clear all digits
             digits = ["", "", "", "", "", ""]
+            
+            // Clear error state
             errorMessage = nil
             microCopyState = .idle
             
-            // Explicit focus reset to first box
-            focusedIndex = 0
+            // Reset flag and set focus to first box
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                isResettingAfterError = false
+                focusedIndex = 0
+            }
         }
     }
 }
@@ -494,79 +484,141 @@ struct DigitTile: View {
     @Binding var digit: String
     let isFocused: Bool
     let hasError: Bool
-    let isSuccess: Bool
     let isVerifying: Bool
     
     var body: some View {
         ZStack {
             TextField("", text: $digit)
                 .font(.system(size: 32, weight: .medium, design: .monospaced))
-                .foregroundColor(textColor)
+                .foregroundColor(AppColors.textPrimary)
                 .multilineTextAlignment(.center)
                 .keyboardType(.numberPad)
                 .frame(maxWidth: .infinity)
                 .frame(height: 64)
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(backgroundFill)
+                        .fill(digit.isEmpty ? AppColors.glassTint.opacity(0.3) : AppColors.glassTint.opacity(0.6))
                         .background(.ultraThinMaterial)
-                        .overlay(
-                            // Success glow
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(AppColors.accentBlue.opacity(isSuccess ? 0.15 : 0))
-                        )
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(borderColor, lineWidth: borderWidth)
+                        .strokeBorder(
+                            hasError ? AppColors.error :
+                            isFocused ? AppColors.accentBlue :
+                            !digit.isEmpty ? AppColors.accentBlue.opacity(0.5) :
+                            Color.white.opacity(0.2),
+                            lineWidth: isFocused ? 2 : 1
+                        )
                 )
                 .scaleEffect(isFocused ? 1.05 : 1.0)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isFocused)
                 .animation(.spring(response: 0.3, dampingFraction: 0.7), value: digit)
-                .animation(.spring(response: 0.4, dampingFraction: 0.8), value: isSuccess)
+        }
+    }
+}
+
+// MARK: - Success Moment View
+
+struct SuccessMomentView: View {
+    let onComplete: () -> Void
+    
+    @State private var phase: AnimationPhase = .ringDraw
+    @State private var ringProgress: CGFloat = 0
+    @State private var checkScale: CGFloat = 0
+    @State private var checkOpacity: Double = 0
+    @State private var labelOpacity: Double = 0
+    @State private var pulseScale: CGFloat = 1.0
+    
+    enum AnimationPhase {
+        case ringDraw
+        case ringSettle
+        case checkAppear
+        case pulse
+        case dissolve
+    }
+    
+    var body: some View {
+        ZStack {
+            AppColors.foundation
+                .ignoresSafeArea()
+            
+            VStack {
+                Spacer()
+                
+                // Center unlock animation
+                ZStack {
+                    // Ring
+                    Circle()
+                        .trim(from: 0, to: ringProgress)
+                        .stroke(
+                            AppColors.accentBlue,
+                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                        )
+                        .frame(width: 64, height: 64)
+                        .rotationEffect(.degrees(-90))
+                    
+                    // Checkmark
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundColor(AppColors.accentBlue)
+                        .scaleEffect(checkScale)
+                        .opacity(checkOpacity)
+                }
+                .scaleEffect(pulseScale)
+                
+                // Connected label
+                Text("Connected")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundColor(AppColors.textSecondary)
+                    .opacity(labelOpacity)
+                    .padding(.top, 24)
+                
+                Spacer()
+            }
+        }
+        .onAppear {
+            performUnlockAnimation()
         }
     }
     
-    var backgroundFill: Color {
-        if isSuccess {
-            return AppColors.glassTint.opacity(0.5)
-        } else if digit.isEmpty {
-            return AppColors.glassTint.opacity(0.3)
-        } else {
-            return AppColors.glassTint.opacity(0.6)
+    func performUnlockAnimation() {
+        // Phase 1: Ring draw (300ms)
+        withAnimation(.easeOut(duration: 0.3)) {
+            ringProgress = 1.0
         }
-    }
-    
-    var borderColor: Color {
-        if isSuccess {
-            return AppColors.accentBlue.opacity(0.7)
-        } else if hasError {
-            return AppColors.error
-        } else if isFocused {
-            return AppColors.accentBlue
-        } else if !digit.isEmpty {
-            return AppColors.accentBlue.opacity(0.5)
-        } else {
-            return Color.white.opacity(0.2)
+        
+        // Phase 2: Ring settle + check appear (200ms delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            phase = .checkAppear
+            
+            // Success haptic at lock-in moment
+            Haptics.shared.success()
+            
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                checkScale = 1.0
+                checkOpacity = 1.0
+                labelOpacity = 1.0
+            }
         }
-    }
-    
-    var borderWidth: CGFloat {
-        if isSuccess {
-            return 1.5
-        } else if isFocused {
-            return 2
-        } else {
-            return 1
+        
+        // Phase 3: Micro pulse (150ms delay)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            phase = .pulse
+            withAnimation(.easeInOut(duration: 0.2)) {
+                pulseScale = 1.08
+            }
+            withAnimation(.easeInOut(duration: 0.2).delay(0.2)) {
+                pulseScale = 1.0
+            }
         }
-    }
-    
-    var textColor: Color {
-        if isSuccess {
-            return AppColors.accentBright
-        } else {
-            return AppColors.textPrimary
+        
+        // Phase 4: Dissolve and reveal home (total 750ms)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+            phase = .dissolve
+            withAnimation(.easeOut(duration: 0.3)) {
+                onComplete()
+            }
         }
     }
 }
@@ -591,6 +643,9 @@ struct ShakeEffect: GeometryEffect {
 // MARK: - Main App
 
 struct MainAppScreen: View {
+    @State private var tabBarOpacity: Double = 0
+    @State private var tabBarOffset: CGFloat = 10
+    
     var body: some View {
         VStack {
             HStack {
@@ -615,6 +670,7 @@ struct MainAppScreen: View {
             
             Spacer()
             
+            // Tab bar with settling animation
             HStack(spacing: 0) {
                 ForEach(["house.fill", "magnifyingglass", "camera.fill", "bell.fill", "person.circle.fill"], id: \.self) { icon in
                     Image(systemName: icon)
@@ -632,6 +688,15 @@ struct MainAppScreen: View {
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
+            .opacity(tabBarOpacity)
+            .offset(y: tabBarOffset)
+        }
+        .onAppear {
+            // Tab bar settles into place
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.8).delay(0.1)) {
+                tabBarOpacity = 1.0
+                tabBarOffset = 0
+            }
         }
     }
 }
