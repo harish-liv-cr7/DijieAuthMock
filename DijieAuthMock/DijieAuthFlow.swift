@@ -1397,45 +1397,6 @@ struct TypingIndicatorView: View {
     }
 }
 
-// MARK: - Quick Reply Chip
-
-struct QuickReplyChip: View {
-    let text: String
-    let action: (String) -> Void
-    @State private var pressed = false
-    
-    var body: some View {
-        Button(action: {
-            Haptics.shared.select()
-            action(text)
-        }) {
-            Text(text)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(AppColors.textPrimary)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(AppColors.card.opacity(0.6))
-                        .background(.ultraThinMaterial)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(AppColors.glassHighlight, lineWidth: 0.5)
-                        )
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .scaleEffect(pressed ? 0.96 : 1.0)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in pressed = true }
-                .onEnded { _ in pressed = false }
-        )
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: pressed)
-    }
-}
-
 // MARK: - Placeholder Extension
 
 extension View {
@@ -1451,7 +1412,7 @@ extension View {
     }
 }
 
-// MARK: - Help Chat View
+// MARK: - Jake Conversation View
 
 struct HelpChatView: View {
     @Environment(\.dismiss) private var dismiss
@@ -1464,7 +1425,6 @@ struct HelpChatView: View {
         let id = UUID()
         let text: String
         let isFromUser: Bool
-        let timestamp: Date = Date()
     }
     
     var body: some View {
@@ -1472,93 +1432,125 @@ struct HelpChatView: View {
             AppColors.background.ignoresSafeArea()
             
             VStack(spacing: 0) {
-                // Header
-                VStack(spacing: 4) {
-                    HStack {
-                        Button(action: {
-                            Haptics.shared.tap()
-                            dismiss()
-                        }) {
-                            HStack(spacing: 8) {
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 16, weight: .semibold))
-                                Text("Back")
-                                    .font(.system(size: 17))
-                            }
-                            .foregroundColor(AppColors.emerald)
+                // Top bar
+                HStack {
+                    Button(action: {
+                        Haptics.shared.tap()
+                        dismiss()
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 18, weight: .semibold))
                         }
-                        
-                        Spacer()
-                        
-                        Text("Dijie Support")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundColor(AppColors.textPrimary)
-                        
-                        Spacer()
-                        
-                        // Spacer for alignment
-                        Color.clear.frame(width: 80)
+                        .foregroundColor(AppColors.textPrimary)
+                        .frame(width: 44, height: 44)
                     }
                     
-                    Text("Usually replies instantly")
-                        .font(.system(size: 13))
-                        .foregroundColor(AppColors.textTertiary)
+                    Spacer()
+                    
+                    if !messages.isEmpty {
+                        VStack(spacing: 2) {
+                            Text("Jake Lewin")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(AppColors.textPrimary)
+                            Text("@jake")
+                                .font(.system(size: 12))
+                                .foregroundColor(AppColors.textTertiary)
+                        }
+                    }
+                    
+                    Spacer()
+                    
+                    Color.clear.frame(width: 44, height: 44)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
                 .background(
-                    AppColors.surface
+                    AppColors.background
                         .overlay(
                             Rectangle()
-                                .fill(AppColors.divider)
+                                .fill(AppColors.divider.opacity(0.5))
                                 .frame(height: 0.5),
                             alignment: .bottom
                         )
                 )
                 
-                // Quick reply chips
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        QuickReplyChip(text: "How do drops work?") { sendQuickReply($0) }
-                        QuickReplyChip(text: "Privacy and safety") { sendQuickReply($0) }
-                        QuickReplyChip(text: "Report a bug") { sendQuickReply($0) }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
-                }
-                .background(AppColors.surface.opacity(0.5))
-                
                 // Messages
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(spacing: 16) {
+                        VStack(spacing: 0) {
                             if messages.isEmpty {
-                                VStack(spacing: 12) {
-                                    Image(systemName: "bubble.left.and.bubble.right.fill")
-                                        .font(.system(size: 48))
-                                        .foregroundColor(AppColors.textTertiary.opacity(0.5))
+                                // Jake Lewin empty state
+                                VStack(spacing: 16) {
+                                    Spacer()
+                                        .frame(height: 120)
                                     
-                                    Text("How can we help?")
-                                        .font(.system(size: 17, weight: .medium))
-                                        .foregroundColor(AppColors.textSecondary)
+                                    // Jake's avatar with subtle glass halo
+                                    ZStack {
+                                        Circle()
+                                            .fill(AppColors.emerald.opacity(0.08))
+                                            .frame(width: 110, height: 110)
+                                            .blur(radius: 20)
+                                        
+                                        if let jakeImage = UIImage(named: "JakeAvatar") {
+                                            Image(uiImage: jakeImage)
+                                                .resizable()
+                                                .aspectRatio(contentMode: .fill)
+                                                .frame(width: 100, height: 100)
+                                                .clipShape(Circle())
+                                        } else {
+                                            Circle()
+                                                .fill(AppColors.card)
+                                                .background(.ultraThinMaterial)
+                                                .frame(width: 100, height: 100)
+                                                .overlay(
+                                                    Image(systemName: "person.fill")
+                                                        .font(.system(size: 40))
+                                                        .foregroundColor(AppColors.textTertiary)
+                                                )
+                                        }
+                                    }
+                                    
+                                    VStack(spacing: 8) {
+                                        Text("Start a conversation with Jake Lewin")
+                                            .font(.system(size: 20, weight: .semibold))
+                                            .foregroundColor(AppColors.textPrimary)
+                                            .multilineTextAlignment(.center)
+                                        
+                                        Text("@jake")
+                                            .font(.system(size: 15))
+                                            .foregroundColor(AppColors.textSecondary)
+                                        
+                                        Text("They'll see this once you send your first message.")
+                                            .font(.system(size: 15))
+                                            .foregroundColor(AppColors.textTertiary)
+                                            .multilineTextAlignment(.center)
+                                            .padding(.top, 4)
+                                    }
+                                    
+                                    Spacer()
                                 }
-                                .padding(.top, 60)
+                                .padding(.horizontal, 40)
                             } else {
-                                ForEach(messages) { message in
-                                    ChatBubbleView(message: message)
-                                        .id(message.id)
-                                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                                VStack(spacing: 12) {
+                                    ForEach(messages) { message in
+                                        ChatBubbleView(message: message)
+                                            .id(message.id)
+                                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                                    }
+                                    
+                                    if showTypingIndicator {
+                                        TypingIndicatorView()
+                                            .id("typing")
+                                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                                    }
                                 }
-                            }
-                            
-                            if showTypingIndicator {
-                                TypingIndicatorView()
-                                    .id("typing")
-                                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                                .padding(.horizontal, 20)
+                                .padding(.top, 20)
+                                .padding(.bottom, 16)
                             }
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 16)
                     }
                     .onChange(of: messages.count) { _, _ in
                         if let lastMessage = messages.last {
@@ -1574,67 +1566,69 @@ struct HelpChatView: View {
                     }
                 }
                 
-                // Input bar
-                HStack(spacing: 12) {
+                // Input bar (iMessage-tier)
+                HStack(spacing: 10) {
+                    // Photo attach
                     Button(action: {
                         Haptics.shared.tap()
                     }) {
                         Image(systemName: "photo")
-                            .font(.system(size: 20))
+                            .font(.system(size: 22))
                             .foregroundColor(AppColors.textSecondary)
+                            .frame(width: 36, height: 36)
                     }
                     
-                    TextField("", text: $messageText, axis: .vertical)
-                        .font(.system(size: 17))
-                        .foregroundColor(AppColors.textPrimary)
-                        .focused($isInputFocused)
-                        .tint(AppColors.emerald)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(AppColors.card.opacity(0.8))
-                                .background(.ultraThinMaterial)
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .strokeBorder(AppColors.divider, lineWidth: 0.5)
-                        )
-                        .placeholder(when: messageText.isEmpty) {
-                            Text("Message...")
-                                .font(.system(size: 17))
-                                .foregroundColor(AppColors.textTertiary)
-                                .padding(.leading, 16)
-                        }
-                    
-                    Button(action: {
+                    // Input capsule
+                    HStack(spacing: 8) {
+                        TextField("", text: $messageText, axis: .vertical)
+                            .font(.system(size: 17))
+                            .foregroundColor(AppColors.textPrimary)
+                            .focused($isInputFocused)
+                            .tint(AppColors.emerald)
+                            .lineLimit(1...4)
+                            .placeholder(when: messageText.isEmpty) {
+                                Text("Dijies or it didn't happen...")
+                                    .font(.system(size: 17))
+                                    .foregroundColor(AppColors.textTertiary)
+                            }
+                        
+                        // Send button (integrated in capsule)
                         if !messageText.isEmpty {
-                            sendMessage()
+                            Button(action: sendMessage) {
+                                Image(systemName: "arrow.up.circle.fill")
+                                    .font(.system(size: 26))
+                                    .foregroundColor(AppColors.emerald)
+                            }
+                            .transition(.scale.combined(with: .opacity))
                         }
-                    }) {
-                        Image(systemName: messageText.isEmpty ? "arrow.up.circle" : "arrow.up.circle.fill")
-                            .font(.system(size: 28))
-                            .foregroundColor(messageText.isEmpty ? AppColors.textTertiary : AppColors.emerald)
                     }
-                    .disabled(messageText.isEmpty)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(AppColors.card)
+                            .background(.ultraThinMaterial)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                    .strokeBorder(AppColors.divider, lineWidth: 0.5)
+                            )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 8)
                 .background(
-                    AppColors.surface
+                    AppColors.background
                         .overlay(
                             Rectangle()
-                                .fill(AppColors.divider)
+                                .fill(AppColors.divider.opacity(0.3))
                                 .frame(height: 0.5),
                             alignment: .top
                         )
                 )
+                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: messageText.isEmpty)
             }
-        }
-        .onAppear {
-            // Seed a friendly greeting
-            messages.append(ChatMessage(text: "Hi! I'm Dijie Support. How can I help?", isFromUser: false))
         }
     }
     
@@ -1643,38 +1637,37 @@ struct HelpChatView: View {
         guard !messageText.isEmpty else { return }
         let userMessage = messageText
         messageText = ""
-        Haptics.shared.tap()
+        
+        Haptics.shared.lightImpact()
+        
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             messages.append(ChatMessage(text: userMessage, isFromUser: true))
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        
+        // Jake types and replies
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             withAnimation {
                 showTypingIndicator = true
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                 withAnimation {
                     showTypingIndicator = false
-                    messages.append(ChatMessage(text: getMockReply(for: userMessage), isFromUser: false))
+                    messages.append(ChatMessage(text: getJakeReply(for: userMessage), isFromUser: false))
                 }
             }
         }
     }
-    func sendQuickReply(_ text: String) {
-        messageText = text
-        sendMessage()
-    }
-
-    func getMockReply(for message: String) -> String {
-        let lower = message.lowercased()
-        if lower.contains("drop") && lower.contains("work") {
-            return "Drops are anonymous photo shares that disappear. Tap the camera to create one!"
-        } else if lower.contains("privacy") || lower.contains("safety") {
-            return "We take privacy seriously. Your drops are ephemeral and your identity stays private."
-        } else if lower.contains("bug") || lower.contains("report") {
-            return "Thanks for reporting! What issue are you experiencing?"
-        } else {
-            return "I'm here to help! Feel free to ask anything about using Dijie."
-        }
+    
+    func getJakeReply(for message: String) -> String {
+        let replies = [
+            "Got it. I'm here.",
+            "Send it through.",
+            "Noted. Keep going.",
+            "I'm listening.",
+            "Say more."
+        ]
+        return replies.randomElement() ?? "Got it."
     }
 }
 

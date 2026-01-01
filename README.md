@@ -440,24 +440,28 @@ The entire flow:
 - **Empty feed scaffold** - 3 placeholder glass rows (40% opacity)
 - Calm microcopy: "Your drops will show up here."
 
-## 💬 Premium Help Chat (iMessage-Tier)
+## 💬 Jake Lewin Conversation (iMessage-Tier)
 
-**Opened from question mark button**:
+**Opened from question mark button** → Direct message with Jake Lewin
 
-**Features**:
-- Full-screen chat interface
-- Top bar: Back button + "Dijie Support" + "Usually replies instantly"
-- **Quick reply chips**: "How do drops work?" | "Privacy and safety" | "Report a bug"
-- **Chat bubbles**: Glass styling, different for incoming/outgoing
-- **Typing indicator**: Three-dot animation (0.6s cadence)
-- **Input bar**: Photo button + text field + send button (iMessage-style)
-- **Mock responses**: Local rule-based replies (drops, privacy, bugs)
-- **Smooth animations**: Bubbles fade + slide up, scroll to bottom
+**Empty State** (matches reference screenshot):
+- Circular avatar with subtle emerald glass halo
+- "Start a conversation with Jake Lewin"
+- "@jake" handle
+- "They'll see this once you send your first message."
+
+**Once Messages Start**:
+- Top bar: Back + "Jake Lewin" + "@jake"
+- **Chat bubbles**: Premium glass styling (incoming/outgoing differentiated)
+- **Typing indicator**: Three-dot animation from Jake
+- **Input bar**: Photo + "Dijies or it didn't happen..." + send (iMessage-style)
+- **Mock replies from Jake**: Short, human ("Got it. I'm here." / "Send it through.")
 
 **Interactions**:
-- Tap quick reply → sends immediately → shows typing → reply appears
-- Type message → send button activates (emerald when active)
-- Smooth keyboard choreography, no jitter
+- Type message → send button appears (emerald when active)
+- Send → Jake types (1.2s) → short reply arrives
+- Smooth keyboard choreography, no layout jumps
+- Auto-scroll to bottom on new messages
 
 ---
 
