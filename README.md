@@ -465,4 +465,94 @@ The entire flow:
 
 ---
 
-**Build and run with `⌘R` — complete experience: auth + home + help chat.** 🏛️
+## 🎬 Apple-Grade Glass Focus Tutorial
+
+**Runs EVERY TIME after successful OTP login** → Premium guided focus tour
+
+### Triggering Behavior
+
+- **Automatic**: Tutorial starts 350ms after Home appears post-OTP
+- **Every login**: No persistence - runs fresh each session
+- **Idempotent**: Guard prevents double-start on view re-renders
+- **Non-intrusive**: User can close anytime with X button
+
+### World Lock + Element Lift System
+
+**No blur. No tooltip overlay.** Instead:
+- **Global dim layer** (55% opacity) darkens the world
+- **Glass Focus State** surgically lifts the active element forward
+- Interface guides through motion, light, and depth
+- **Only highlighted element is tappable** - rest is locked
+
+### Premium Caption UI
+
+**Spring-based entrance**:
+- Container: 0.32s spring with 0.75 damping
+- Scale: 0.96 → 1.0
+- Offset: 24pt → 0pt
+- Opacity: 0 → 1
+
+**Text crossfade between steps**:
+- Fade out: 0.15s easeOut
+- Update text
+- Fade in: 0.2s easeOut
+
+**Navigation buttons**:
+- **Close (X)** - Always visible, immediately unlocks UI
+- **Back** - Appears after step 1, returns to previous
+- **Next/Done** - Advances or completes tutorial
+
+### Tutorial Steps
+
+| Step | Element | Caption |
+|------|---------|---------|
+| 1 | Home | "This is your Home. Your drops live here." |
+| 2 | Search | "Search and discover new drops around you." |
+| 3 | Camera | "Create a new drop in seconds." |
+| 4 | Activity | "See what's happening around your drops." |
+| 5 | Profile | "Manage your profile and account here." |
+| 6 | Help | "Need help? Message one of the founders directly." |
+
+### Glass Focus State
+
+Each highlighted element gains:
+- **Z-depth rise** - element lifts 8pt forward
+- **Translucent glass plate** - backing with ultraThinMaterial
+- **Breathing glow** - emerald shadow oscillates (1.8s cycle)
+- **Inner white edge stroke** - 12-15% opacity border
+
+### Bottom Bar Foundation
+
+**Permanent frosted glass rail**:
+- 32pt corner radius, slim and elegant
+- ultraThinMaterial with subtle white gradient stroke
+- Physical presence, not floating
+
+**Pulsing location halo** (permanent after tutorial):
+- 60pt radial gradient under active tab
+- Continuous breathing animation (1.8s)
+- Subconscious "you are here" signal
+
+### Exit Behavior
+
+**Close button (X)**:
+- Immediately unlocks UI
+- Removes all dim/focus overlays
+- User can use app normally
+
+**Done button (final step)**:
+- Graceful 0.5s fade out
+- Halo remains permanently
+- All features work normally
+
+### QA Verified
+
+- ✅ Messages opens normally after tutorial
+- ✅ Tab bar works after tutorial
+- ✅ Tutorial starts every OTP login
+- ✅ Tutorial does NOT start mid-session on tab switch
+- ✅ Tutorial does NOT double-start on view re-render
+
+---
+
+**Build and run with `⌘R` — complete experience: auth + ceremonial unlock + walkthrough + Jake chat.** 🏛️
