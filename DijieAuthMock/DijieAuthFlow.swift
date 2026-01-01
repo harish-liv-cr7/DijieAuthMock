@@ -415,13 +415,13 @@ struct VerificationScreen: View {
             .padding(.horizontal, 40)
             .padding(.bottom, 48)
             
-            // Six digit tiles
+            // Six digit tiles - unified animation driver
             HStack(spacing: 12) {
                 ForEach(0..<6, id: \.self) { index in
                     DigitTile(
                         digit: $digits[index],
                         isFocused: focusedIndex == index,
-                        hasError: errorMessage != nil,
+                        hasError: otpState == .error,
                         isVerifying: isVerifying,
                         animationID: tileAnimationID
                     )
@@ -433,8 +433,10 @@ struct VerificationScreen: View {
             }
             .id(tileAnimationID)
             .modifier(ShakeEffect(shakes: shakeTrigger ? 2 : 0))
-            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: shakeTrigger)
             .padding(.horizontal, 20)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: otpState)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: tileAnimationID)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: shakeTrigger)
             
             // Micro copy state
             VStack(spacing: 8) {
@@ -691,45 +693,41 @@ struct DigitTile: View {
     let animationID: UUID
     
     var body: some View {
-        ZStack {
-            TextField("", text: $digit)
-                .font(.system(size: 32, weight: .medium, design: .monospaced))
-                .foregroundColor(AppColors.textPrimary)
-                .multilineTextAlignment(.center)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .frame(maxWidth: .infinity)
-                .frame(height: 64)
-                .background(
-                    ZStack {
-                        // Two-tier material depth
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(Color.white.opacity(0.02))
-                        
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(digit.isEmpty ? AppColors.glassTint.opacity(0.3) : AppColors.glassTint.opacity(0.6))
-                            .background(.ultraThinMaterial)
-                        
-                        // Inner highlight stroke
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
-                    }
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
+        TextField("", text: $digit)
+            .font(.system(size: 32, weight: .medium, design: .monospaced))
+            .foregroundColor(AppColors.textPrimary)
+            .multilineTextAlignment(.center)
+            .keyboardType(.numberPad)
+            .textContentType(.oneTimeCode)
+            .frame(maxWidth: .infinity)
+            .frame(height: 64)
+            .background(
+                ZStack {
+                    // Two-tier material depth
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(
-                            hasError ? AppColors.error :
-                            isFocused ? AppColors.accentBlue :
-                            !digit.isEmpty ? AppColors.accentBlue.opacity(0.5) :
-                            Color.white.opacity(0.2),
-                            lineWidth: isFocused ? 2 : 1
-                        )
-                )
-                .scaleEffect(isFocused ? 1.05 : 1.0)
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isFocused)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: animationID)
+                        .fill(Color.white.opacity(0.02))
+                    
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(digit.isEmpty ? AppColors.glassTint.opacity(0.3) : AppColors.glassTint.opacity(0.6))
+                        .background(.ultraThinMaterial)
+                    
+                    // Inner highlight stroke
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(
+                        hasError ? AppColors.error :
+                        isFocused ? AppColors.accentBlue :
+                        !digit.isEmpty ? AppColors.accentBlue.opacity(0.5) :
+                        Color.white.opacity(0.2),
+                        lineWidth: isFocused ? 2 : 1
+                    )
+            )
+            .scaleEffect(isFocused ? 1.05 : 1.0)
     }
 }
 
@@ -748,6 +746,7 @@ struct SuccessMomentView: View {
     @State private var shadowOpacity: Double = 0
     @State private var labelOpacity: Double = 0
     @State private var sealScale: CGFloat = 1.0
+    @State private var logoOpacity: Double = 0
     @State private var contentBlur: CGFloat = 10
     @State private var contentScale: CGFloat = 1.03
     
@@ -756,7 +755,8 @@ struct SuccessMomentView: View {
         case materialization // 320ms - glyph appears, heavy and slow
         case identityPulse   // 380ms - deep halo bloom
         case lockIn          // moment - haptic fires
-        case seal            // 220ms - hold in silence
+        case seal            // 220ms - gentle contraction
+        case hold            // 750ms - deterministic stillness
         case dissolve        // 300ms - morph into home
     }
     
@@ -829,6 +829,14 @@ struct SuccessMomentView: View {
                     .opacity(labelOpacity)
                     .padding(.top, 32)
                 
+                // Dijie logo signature (appears during hold)
+                Text("dijie")
+                    .font(.system(size: 17, weight: .medium, design: .default))
+                    .tracking(2)
+                    .foregroundColor(AppColors.textTertiary)
+                    .opacity(logoOpacity)
+                    .padding(.top, 16)
+                
                 Spacer()
             }
         }
@@ -888,33 +896,49 @@ struct SuccessMomentView: View {
             }
         }
         
-        // Stage E: Seal (220ms) - Gentle contraction and silence
+        // Stage E: Seal (220ms) - Gentle contraction
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.90) {
             phase = .seal
             
-            // Glyph gently contracts 2% and holds
+            // Glyph gently contracts 2% and settles
             withAnimation(.easeInOut(duration: 0.22)) {
                 sealScale = 0.98
                 haloOpacity = 0.6
             }
-            
-            // Hold in silence (trust forms here)
-            // 220ms of stillness
         }
         
-        // Stage F: Morph into home (300ms) - Only now
+        // Stage F: Hold (750ms) - Deterministic stillness
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.12) {
+            phase = .hold
+            
+            // Subtle final glow settle in first 120ms
+            withAnimation(.easeOut(duration: 0.12)) {
+                haloOpacity = 0.4
+            }
+            
+            // Logo fades in quietly during hold
+            withAnimation(.easeOut(duration: 0.3)) {
+                logoOpacity = 0.7
+            }
+            
+            // Then complete stillness - user registers success
+            // 750ms deterministic hold (not dependent on async tasks)
+        }
+        
+        // Stage G: Dissolve (300ms) - Only after hold completes
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.87) {
             phase = .dissolve
             
             // Glyph dissolves into center of home
             withAnimation(.easeOut(duration: 0.3)) {
                 glyphOpacity = 0
                 labelOpacity = 0
+                logoOpacity = 0
                 onComplete()
             }
         }
         
-        // Total time: ~1.12s (within 850ms-1.2s target)
+        // Total time: ~1.87s (140 + 320 + 380 + lock + 220 + 750 + 300)
     }
 }
 
