@@ -465,6 +465,43 @@ The entire flow:
 
 ---
 
+## 🎨 Apple-Grade Neutral Material System
+
+**Centralized color tokens** for invisible, calm, premium feel:
+
+### Base Surfaces
+| Token | Hex | Usage |
+|-------|-----|-------|
+| AbsoluteBlack | #000000 | Background |
+| CarbonBlack | #0A0A0A | Surface |
+| DeepGraphite | #121212 | Cards, OTP tiles |
+| PanelGraphite | #1A1A1A | Dividers |
+| Hairline | #2A2A2A | Subtle borders |
+
+### Text Hierarchy
+| Token | Hex |
+|-------|-----|
+| Primary | #FFFFFF |
+| Secondary | #B3B3B3 |
+| Tertiary | #7A7A7A |
+| Disabled | #4A4A4A |
+
+### Primary Action Buttons
+**Disabled**: Fill #141414, Stroke #202020, Text #3A3A3A  
+**Enabled**: Gradient #F5F5F5→#DADADA, Stroke rgba(255,255,255,0.25), Text #000000  
+**Pressed**: Gradient #DADADA→#CFCFCF, Shadow deeper
+
+### OTP Tiles
+**Default**: Fill #121212, Stroke #202020  
+**Focused**: Fill #161616, Stroke rgba(255,255,255,0.4), Caret #FFFFFF
+
+### Glass Material
+- Background: rgba(28,28,28,0.72)
+- Blur radius: 35
+- Highlight: rgba(255,255,255,0.06)
+
+---
+
 ## 🎬 Apple-Grade Glass Focus Tutorial
 
 **Runs EVERY TIME after successful OTP login** → Premium guided focus tour
